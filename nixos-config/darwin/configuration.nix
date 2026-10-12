@@ -40,7 +40,7 @@
           "/Applications/Bitwarden.app"
           "/System/Cryptexes/App/System/Applications/Safari.app"
           "/Applications/Brave Browser.app"
-          "/Applications/Firefox.app"
+          "/Applications/Zen.app"
           "/Applications/WhatsApp.app"
           "/System/Applications/Mail.app"
           "/Applications/Microsoft Word.app"

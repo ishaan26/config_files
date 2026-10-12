@@ -26,18 +26,16 @@
     masApps = {
       "Dropover" = 1355679052;
       "WhatsApp Messenger" = 310633997;
-
       "Xcode" = 497799835;
+      "Bitwarden" = 1352778147;
     };
 
     # GUI Apps
     casks = [
-      "firefox"
+      "zen"
       "brave-browser"
-      "bitwarden"
       "discord"
       "imageoptim"
-      "logi-options+"
       "google-drive"
       "macs-fan-control"
       "stats"
@@ -46,9 +44,9 @@
       "blender"
       "thaw"
       "iina"
-      "qbittorrent"
       "spacedrive"
       "keka"
+      "openlogi"
 
       # Developer tools
       "github"

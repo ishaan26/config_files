@@ -17,6 +17,7 @@
 #   3. Auto-configures username (replacing 'ishaan' with your active user)
 #   4. Installs nix-darwin and applies the darwin configuration (Noir / IntelMac)
 #   5. Applies the home-manager configuration using nh
+#   6. Sets your default login shell to fish (prompts for your password)
 # =============================================================================
 
 set -euo pipefail
@@ -180,18 +181,44 @@ sudo "$FLAKE_DIR/result/sw/bin/darwin-rebuild" switch --flake "$FLAKE_DIR#$DARWI
 log "Cleaning up build symlink..."
 rm -f "$FLAKE_DIR/result"
 
+# ─── Set default shell to fish ────────────────────────────────────────────────
+step "Setting default shell to fish"
+
+FISH_PATH="/run/current-system/sw/bin/fish"
+SHELL_CHANGED=0
+CURRENT_SHELL=$(dscl . -read "/Users/$CURRENT_USER" UserShell 2>/dev/null | awk '{print $2}' || true)
+
+if [[ "$CURRENT_SHELL" == "$FISH_PATH" ]]; then
+  log "Default shell is already fish."
+elif [[ ! -x "$FISH_PATH" ]]; then
+  warn "fish not found at $FISH_PATH - skipping."
+  warn "Once it exists, run: chsh -s $FISH_PATH"
+elif ! grep -qxF "$FISH_PATH" /etc/shells; then
+  warn "$FISH_PATH is not listed in /etc/shells - skipping."
+  warn "Check 'environment.shells' in your darwin config, then run: chsh -s $FISH_PATH"
+else
+  log "Changing default shell from ${CURRENT_SHELL:-unknown} to fish..."
+  info "You will be prompted for your macOS password."
+  if chsh -s "$FISH_PATH"; then
+    log "Default shell set to fish."
+    SHELL_CHANGED=1
+  else
+    warn "Could not change default shell. Run it manually: chsh -s $FISH_PATH"
+  fi
+fi
+
 # ─── Apply home-manager config ────────────────────────────────────────────────
 step "Applying home-manager configuration"
 
 if command -v nh &>/dev/null; then
   log "Using installed nh to activate home-manager configuration..."
-  nh home switch "$FLAKE_DIR" --username "$NIX_USERNAME"
+  nh home switch --no-nom "$FLAKE_DIR" -c "$HOME_CONFIG"
 else
   log "nh not found in PATH. Running home-manager setup using nh via nix run..."
   nix run \
     --extra-experimental-features "nix-command flakes" \
     "nixpkgs#nh" -- \
-    home switch "$FLAKE_DIR" --username "$NIX_USERNAME"
+    home switch --no-nom "$FLAKE_DIR" -c "$HOME_CONFIG"
 fi
 
 # ─── Done ─────────────────────────────────────────────────────────────────────
@@ -203,8 +230,13 @@ echo "  ╚═══════════════════════
 echo -e "${NC}"
 echo -e "  ${BOLD}Next steps:${NC}"
 echo ""
-echo -e "  1. ${CYAN}Restart your shell${NC} (or open a new terminal tab)"
-echo -e "     Your default shell has been changed to fish."
+if [[ "$SHELL_CHANGED" -eq 1 ]]; then
+  echo -e "  1. ${CYAN}Restart your shell${NC} (or open a new terminal tab)"
+  echo -e "     Your default shell has been changed to fish."
+else
+  echo -e "  1. ${CYAN}Restart your shell${NC} (or open a new terminal tab)"
+  echo -e "     Default shell unchanged - see the shell step above if you wanted fish."
+fi
 echo ""
 echo -e "  2. ${CYAN}Log out and back in${NC} to apply all macOS system defaults"
 echo -e "     (Dock, Finder, keyboard settings, etc.)"

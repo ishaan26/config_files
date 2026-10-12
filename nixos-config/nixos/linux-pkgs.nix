@@ -14,7 +14,6 @@ in
     [
       # Essential Apps
       firefox
-      brave
       bitwarden-desktop
       qbittorrent
 
