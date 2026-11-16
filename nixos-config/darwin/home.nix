@@ -5,8 +5,13 @@
     ../common/neovim
   ];
 
-  # Astronvim cannot be repalced
+  # Astronvim cannot be replaced
   stylix.targets.neovim.enable = false;
+
+  # Rofi was replaced by vicinae. Stylix auto-enables its rofi target, which
+  # still writes the deprecated `programs.rofi.font`/`.theme` options and spams
+  # every rebuild with rename warnings.
+  stylix.targets.rofi.enable = false;
 
   home.username = "ishaan";
   home.homeDirectory = "/Users/ishaan"; # macOS uses /Users, not /home!

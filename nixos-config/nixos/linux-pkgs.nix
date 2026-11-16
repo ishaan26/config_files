@@ -25,7 +25,7 @@ in
       krita
 
       # Editors
-      antigravity
+      antigravity-ide
       vscode
 
       # Utilities
