@@ -42,7 +42,9 @@
       "libreoffice"
       "steam"
       "blender"
-      "thaw"
+      # beta channel: the stable `thaw` cask hard-conflicts with the installed
+      # `thaw@beta` ("Cask 'thaw' conflicts with 'thaw@beta'") and fails activation.
+      "thaw@beta"
       "iina"
       "spacedrive"
       "keka"
