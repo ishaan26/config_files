@@ -15,7 +15,7 @@
 #   1. Detects your Mac architecture (Apple Silicon / Intel)
 #   2. Clones this config repo to ~/Documents/Github/config_files
 #   3. Auto-configures username (replacing 'ishaan' with your active user)
-#   4. Installs nix-darwin and applies the darwin configuration (Noir / IntelMac)
+#   4. Installs nix-darwin and applies the darwin configuration (Noir)
 #   5. Applies the home-manager configuration using nh
 #   6. Sets your default login shell to fish (prompts for your password)
 # =============================================================================
@@ -144,24 +144,14 @@ log "Flake found at $FLAKE_DIR"
 # ─── Customize Username ───────────────────────────────────────────────────────
 step "Configuring system username"
 
-# If the config username 'ishaan' is different from current user, perform replacement
+# The whole identity lives in users/ishaan.nix; every path and output name
+# (home directory, "<user>@Noir", dock entries) is derived from it.
+USER_FILE="$FLAKE_DIR/users/ishaan.nix"
 if [[ "$CURRENT_USER" != "ishaan" ]]; then
-  log "Updating configurations to use active macOS user: '${BOLD}$CURRENT_USER${NC}' (replacing 'ishaan')"
-  
-  # Replace in darwin/configuration.nix
-  sed -i '' "s/system.primaryUser = \"ishaan\";/system.primaryUser = \"$CURRENT_USER\";/g" "$FLAKE_DIR/darwin/configuration.nix"
-  sed -i '' "s/users.users.ishaan/users.users.$CURRENT_USER/g" "$FLAKE_DIR/darwin/configuration.nix"
-  sed -i '' "s|/Users/ishaan|/Users/$CURRENT_USER|g" "$FLAKE_DIR/darwin/configuration.nix"
-
-  # Replace in darwin/home.nix
-  sed -i '' "s/home.username = \"ishaan\";/home.username = \"$CURRENT_USER\";/g" "$FLAKE_DIR/darwin/home.nix"
-  sed -i '' "s|home.homeDirectory = \"/Users/ishaan\";|home.homeDirectory = \"/Users/$CURRENT_USER\";|g" "$FLAKE_DIR/darwin/home.nix"
-  sed -i '' "s|/Users/ishaan|/Users/$CURRENT_USER|g" "$FLAKE_DIR/darwin/home.nix"
-
-  # Replace in flake.nix (Noir target config)
-  sed -i '' "s/\"ishaan@Noir\"/\"$CURRENT_USER@Noir\"/g" "$FLAKE_DIR/flake.nix"
-  
-  log "Configuration files successfully updated for user '$CURRENT_USER'."
+  log "Setting username to '${BOLD}$CURRENT_USER${NC}' in users/ishaan.nix"
+  sed -i '' "s/username = \"ishaan\";/username = \"$CURRENT_USER\";/" "$USER_FILE"
+  grep -q "username = \"$CURRENT_USER\";" "$USER_FILE" || error "Could not update $USER_FILE"
+  warn "Also review fullName, email and signingKey in $USER_FILE."
 else
   info "Config already matches system user 'ishaan'. No changes needed."
 fi
@@ -243,5 +233,5 @@ echo -e "     (Dock, Finder, keyboard settings, etc.)"
 echo ""
 echo -e "  3. Your config lives at:"
 echo -e "     ${CYAN}$FLAKE_DIR${NC}"
-echo -e "     Update it anytime and re-apply with: ${BOLD}nh os switch${NC}"
+echo -e "     Update it anytime and re-apply with: ${BOLD}nh darwin switch${NC} and ${BOLD}nh home switch${NC}"
 echo ""

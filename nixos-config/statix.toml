@@ -1,0 +1,4 @@
+# statix lint configuration (`nix flake check` runs statix).
+# repeated_keys is disabled: `programs.fish = ...; programs.zoxide = ...;`
+# reads better than one giant `programs = { ... }` block.
+disabled = [ "repeated_keys" ]

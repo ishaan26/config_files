@@ -1,305 +1,155 @@
 #!/usr/bin/env bash
-set -e
+# =============================================================================
+# NixOS installer for this flake. Run from the NixOS live ISO, as root.
+#
+#   sudo ./install.sh
+#
+# What it does:
+#   1. Wipes the chosen disk and creates  ESP (1 GiB, label "boot"),
+#      optional swap (label "swap") and an ext4 root (label "nixos").
+#   2. Clones the config repo into the new user's home.
+#   3. Writes the generated hardware profile to hosts/<host>/hardware.nix.
+#   4. Runs nixos-install for the chosen host and sets the user's password.
+#
+# UEFI only: the configuration boots with systemd-boot.
+# =============================================================================
+set -euo pipefail
 
-# NixOS Automated Installation Script for Production Systems
-# This script automates the installation of NixOS from a GitHub flake config
+GITHUB_REPO="https://github.com/ishaan26/config_files"
+FLAKE_SUBDIR="nixos-config"
+REPO_SUBDIR="Documents/Github/config_files" # relative to the user's home
+DEFAULT_HOST="Paimon"
+DEFAULT_USER="ishaan"
 
-# Color output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-NC='\033[0m' # No Color
-
-log() {
-  echo -e "${GREEN}[$(date +'%Y-%m-%d %H:%M:%S')]${NC} $1"
-}
-
-error() {
-  echo -e "${RED}[ERROR]${NC} $1"
+NC='\033[0m'
+log() { echo -e "${GREEN}[$(date +'%H:%M:%S')]${NC} $*"; }
+info() { echo -e "${BLUE}[INFO]${NC}  $*"; }
+warn() { echo -e "${YELLOW}[WARN]${NC}  $*"; }
+die() {
+  echo -e "${RED}[ERROR]${NC} $*" >&2
   exit 1
 }
 
+nixcmd() { nix --extra-experimental-features "nix-command flakes" "$@"; }
 
-
-warn() {
-  echo -e "${YELLOW}[WARNING]${NC} $1"
+# Partition N of a disk: nvme0n1 -> nvme0n1p1, sda -> sda1.
+part() {
+  case "$1" in
+  *[0-9]) echo "${1}p$2" ;;
+  *) echo "${1}$2" ;;
+  esac
 }
 
-info() {
-  echo -e "${BLUE}[INFO]${NC} $1"
-}
+# ─── Preflight ───────────────────────────────────────────────────────────────
+[[ $EUID -eq 0 ]] || die "Run as root (sudo ./install.sh)."
+[[ -d /sys/firmware/efi ]] || die "Not booted in UEFI mode. Enable UEFI and boot the ISO again."
+ping -c 1 -W 5 nixos.org &>/dev/null || die "No network connectivity."
+log "Network OK"
 
-# Configuration
-GITHUB_REPO="https://github.com/ishaan26/config_files"
-CONFIG_PATH="nixos-config"
-HOSTNAME="Paimon" # Must match a nixosConfigurations entry in flake.nix
+# ─── Questions ───────────────────────────────────────────────────────────────
+echo
+lsblk -d -o NAME,SIZE,TYPE,MODEL | grep -E 'disk|NAME'
+echo
+read -rp "Disk to install to (e.g. nvme0n1, sda): " DISK_NAME
+DISK="/dev/${DISK_NAME}"
+[[ -b "$DISK" ]] || die "$DISK is not a block device."
 
-# Check if we're running as root
-if [[ $EUID -ne 0 ]]; then
-  error "This script must be run as root (use sudo)"
-fi
+read -rp "Swap size in GiB (0 for none) [16]: " SWAP_SIZE
+SWAP_SIZE=${SWAP_SIZE:-16}
+[[ "$SWAP_SIZE" =~ ^[0-9]+$ ]] || die "Invalid swap size."
 
-# Banner
-echo ""
-echo "╔════════════════════════════════════════════════════════════╗"
-echo "║         NixOS Production Installation Script               ║"
-echo "║                                                            ║"
-echo "║  This will install NixOS from your GitHub flake config     ║"
-echo "╚════════════════════════════════════════════════════════════╝"
-echo ""
+read -rp "Host (a nixosConfigurations name in flake.nix) [${DEFAULT_HOST}]: " HOST
+HOST=${HOST:-$DEFAULT_HOST}
+HOST_DIR="hosts/$(echo "$HOST" | tr '[:upper:]' '[:lower:]')"
 
-# Test network connectivity
-log "Testing network connectivity..."
-if ! ping -c 1 nixos.org &>/dev/null; then
-  error "No network connectivity. Please check your network settings."
-fi
-info "Network OK"
-echo ""
+read -rp "Username [${DEFAULT_USER}]: " TARGET_USER
+TARGET_USER=${TARGET_USER:-$DEFAULT_USER}
 
-# Display available disks
-log "Available disks:"
-lsblk -d -o NAME,SIZE,TYPE,MODEL | grep disk
-echo ""
+REPO_DIR="/mnt/home/${TARGET_USER}/${REPO_SUBDIR}"
+FLAKE_DIR="${REPO_DIR}/${FLAKE_SUBDIR}"
 
-# Select disk
-while true; do
-  read -p "Enter the disk to install to (e.g., sda, nvme0n1, vda): " DISK_NAME
-  DISK="/dev/${DISK_NAME}"
+echo
+echo "  Disk:      $DISK  (ALL DATA WILL BE DESTROYED)"
+echo "  Swap:      ${SWAP_SIZE} GiB"
+echo "  Host:      $HOST"
+echo "  User:      $TARGET_USER"
+echo "  Config:    $GITHUB_REPO -> ${REPO_DIR#/mnt}"
+echo
+lsblk "$DISK"
+echo
+read -rp "Type 'YES' to wipe $DISK and install: " CONFIRM
+[[ "$CONFIRM" == "YES" ]] || die "Cancelled."
 
-  if [ ! -b "$DISK" ]; then
-    warn "Disk ${DISK} does not exist. Please try again."
-    continue
-  fi
-
-  echo ""
-  warn "⚠️  WARNING: ALL DATA ON ${DISK} WILL BE DESTROYED! ⚠️"
-  lsblk "$DISK"
-  echo ""
-  read -p "Are you absolutely sure you want to use ${DISK}? (type 'YES' to confirm): " CONFIRM
-
-  if [ "$CONFIRM" = "YES" ]; then
-    break
-  else
-    echo "Disk selection cancelled. Please choose again."
-    echo ""
-  fi
-done
-
-# Ask for partition scheme
-echo ""
-info "Select partition scheme:"
-echo "  1) UEFI (modern systems)"
-echo "  2) BIOS/Legacy"
-read -p "Enter choice [1-2]: " BOOT_MODE
-
-case $BOOT_MODE in
-1)
-  BOOT_TYPE="UEFI"
-  ;;
-2)
-  BOOT_TYPE="BIOS"
-  ;;
-*)
-  error "Invalid choice"
-  ;;
-esac
-
-# Ask for swap size
-echo ""
-read -p "Enter swap size in GB (0 for no swap, recommended: 8-16): " SWAP_SIZE
-if ! [[ "$SWAP_SIZE" =~ ^[0-9]+$ ]]; then
-  error "Invalid swap size"
-fi
-
-# Ask for hostname
-echo ""
-read -p "Enter hostname for this system [${HOSTNAME}]: " INPUT_HOSTNAME
-if [ -n "$INPUT_HOSTNAME" ]; then
-  HOSTNAME="$INPUT_HOSTNAME"
-fi
-
-# Ask for username
-echo ""
-read -p "Enter your primary username for the new system [ishaan]: " INPUT_USER
-TARGET_USER=${INPUT_USER:-ishaan}
-
-# Final confirmation
-echo ""
-echo "╔════════════════════════════════════════════════════════════╗"
-echo "║                Installation Summary                        ║"
-echo "╠════════════════════════════════════════════════════════════╣"
-printf "║ Disk:          %-40s ║\n" "$DISK"
-printf "║ Boot Mode:     %-40s ║\n" "$BOOT_TYPE"
-printf "║ Swap Size:     %-40s ║\n" "${SWAP_SIZE}GB"
-printf "║ Hostname:      %-40s ║\n" "$HOSTNAME"
-printf "║ Config Repo:   %-40s ║\n" "$GITHUB_REPO"
-echo "╚════════════════════════════════════════════════════════════╝"
-echo ""
-read -p "Proceed with installation? (type 'YES' to continue): " FINAL_CONFIRM
-
-if [ "$FINAL_CONFIRM" != "YES" ]; then
-  error "Installation cancelled"
-fi
-
-# Partition the disk
-log "Partitioning ${DISK}..."
-
-if [ "$BOOT_TYPE" = "UEFI" ]; then
-  parted "$DISK" -- mklabel gpt
-  parted "$DISK" -- mkpart ESP fat32 1MiB 512MiB
-  parted "$DISK" -- set 1 esp on
-
-  if [ "$SWAP_SIZE" -gt 0 ]; then
-    SWAP_END=$((512 + SWAP_SIZE * 1024))
-    parted "$DISK" -- mkpart primary linux-swap 512MiB ${SWAP_END}MiB
-    parted "$DISK" -- mkpart primary ${SWAP_END}MiB 100%
-    BOOT_PART="${DISK}1"
-    SWAP_PART="${DISK}2"
-    ROOT_PART="${DISK}3"
-  else
-    parted "$DISK" -- mkpart primary 512MiB 100%
-    BOOT_PART="${DISK}1"
-    ROOT_PART="${DISK}2"
-  fi
+# ─── Partition, format, mount ────────────────────────────────────────────────
+log "Partitioning $DISK"
+wipefs -af "$DISK"
+parted -s "$DISK" -- mklabel gpt
+parted -s "$DISK" -- mkpart ESP fat32 1MiB 1GiB
+parted -s "$DISK" -- set 1 esp on
+if ((SWAP_SIZE > 0)); then
+  SWAP_END="$((1 + SWAP_SIZE))GiB"
+  parted -s "$DISK" -- mkpart swap linux-swap 1GiB "$SWAP_END"
+  parted -s "$DISK" -- mkpart root ext4 "$SWAP_END" 100%
+  BOOT_PART=$(part "$DISK" 1)
+  SWAP_PART=$(part "$DISK" 2)
+  ROOT_PART=$(part "$DISK" 3)
 else
-  # BIOS/Legacy
-  parted "$DISK" -- mklabel msdos
-  parted "$DISK" -- mkpart primary 1MiB 512MiB
-  parted "$DISK" -- set 1 boot on
-
-  if [ "$SWAP_SIZE" -gt 0 ]; then
-    SWAP_END=$((512 + SWAP_SIZE * 1024))
-    parted "$DISK" -- mkpart primary linux-swap 512MiB ${SWAP_END}MiB
-    parted "$DISK" -- mkpart primary ${SWAP_END}MiB 100%
-    BOOT_PART="${DISK}1"
-    SWAP_PART="${DISK}2"
-    ROOT_PART="${DISK}3"
-  else
-    parted "$DISK" -- mkpart primary 512MiB 100%
-    BOOT_PART="${DISK}1"
-    ROOT_PART="${DISK}2"
-  fi
+  parted -s "$DISK" -- mkpart root ext4 1GiB 100%
+  BOOT_PART=$(part "$DISK" 1)
+  ROOT_PART=$(part "$DISK" 2)
 fi
+udevadm settle
 
-# Handle NVMe naming convention
-if [[ "$DISK" == *"nvme"* ]]; then
-  BOOT_PART="${DISK}p1"
-  if [ "$SWAP_SIZE" -gt 0 ]; then
-    SWAP_PART="${DISK}p2"
-    ROOT_PART="${DISK}p3"
-  else
-    ROOT_PART="${DISK}p2"
-  fi
-fi
-
-sleep 2 # Wait for kernel to recognize partitions
-
-log "Formatting partitions..."
-if [ "$BOOT_TYPE" = "UEFI" ]; then
-  mkfs.fat -F 32 -n boot "$BOOT_PART"
-else
-  mkfs.ext4 -L boot "$BOOT_PART"
-fi
-
-mkfs.ext4 -L nixos "$ROOT_PART"
-
-if [ "$SWAP_SIZE" -gt 0 ]; then
+log "Formatting"
+mkfs.fat -F 32 -n boot "$BOOT_PART"
+mkfs.ext4 -F -L nixos "$ROOT_PART"
+if ((SWAP_SIZE > 0)); then
   mkswap -L swap "$SWAP_PART"
   swapon "$SWAP_PART"
-  info "Swap enabled"
 fi
+udevadm settle
 
-log "Mounting filesystems..."
+log "Mounting"
 mount /dev/disk/by-label/nixos /mnt
 mkdir -p /mnt/boot
-mount /dev/disk/by-label/boot /mnt/boot
+mount -o umask=077 /dev/disk/by-label/boot /mnt/boot
 
-# Generate hardware configuration
-log "Generating hardware configuration..."
-nixos-generate-config --root /mnt
+# ─── Configuration ───────────────────────────────────────────────────────────
+log "Cloning $GITHUB_REPO"
+mkdir -p "$(dirname "$REPO_DIR")"
+nixcmd shell nixpkgs#git -c git clone "$GITHUB_REPO" "$REPO_DIR"
+[[ -f "$FLAKE_DIR/flake.nix" ]] || die "flake.nix not found in $FLAKE_DIR"
 
-# Set up Git and Nix with flakes
-log "Setting up environment with Git and Flakes..."
-nix-shell -p git nix --command "bash -c '
-
-# Define colors for inner script
-GREEN=\"\\033[0;32m\"
-RED=\"\\033[0;31m\"
-NC=\"\\033[0m\"
-
-log() { echo -e \"\${GREEN}[\$(date +\"%Y-%m-%d %H:%M:%S\")]\${NC} \$1\"; }
-error() { echo -e \"\${RED}[ERROR]\${NC} \$1\"; exit 1; }
-
-TARGET_USER=\"${TARGET_USER}\"
-REPO_DIR=\"/mnt/home/\${TARGET_USER}/Documents/Github/config_files\"
-CONFIG_SRC=\"\${REPO_DIR}/${CONFIG_PATH}\"
-
-log \"Cloning configuration to \${REPO_DIR}...\"
-
-# Create directory structure
-mkdir -p \"\$(dirname \"\$REPO_DIR\")\"
-
-# Clone repo
-git clone ${GITHUB_REPO} \"\$REPO_DIR\"
-
-if [ ! -d \"\$CONFIG_SRC\" ]; then
-    error \"Config path ${CONFIG_PATH} not found in repository\"
+if [[ "$TARGET_USER" != "$DEFAULT_USER" ]]; then
+  log "Setting username to $TARGET_USER in users/ishaan.nix"
+  sed -i "s/username = \"${DEFAULT_USER}\";/username = \"${TARGET_USER}\";/" "$FLAKE_DIR/users/ishaan.nix"
 fi
 
-# Copy generated hardware configuration to the path the flake imports
-log "Replacing hardware-configuration for the new machine..."
-cp /mnt/etc/nixos/hardware-configuration.nix "$CONFIG_SRC/nixos/hardware/home_pc.nix"
+[[ -d "$FLAKE_DIR/$HOST_DIR" ]] ||
+  die "$HOST_DIR does not exist. Add the host to flake.nix and create $HOST_DIR/default.nix first."
 
-# Create symlinks from /etc/nixos to the config directory
-log \"Creating symlinks...\"
-rm -rf /mnt/etc/nixos/*
-ln -sf \"\$CONFIG_SRC\"/* /mnt/etc/nixos/
+log "Writing hardware profile to $HOST_DIR/hardware.nix"
+nixos-generate-config --root /mnt --show-hardware-config >"$FLAKE_DIR/$HOST_DIR/hardware.nix"
+# Flakes only see files tracked by git.
+nixcmd shell nixpkgs#git -c git -C "$REPO_DIR" add -A "$FLAKE_SUBDIR"
 
-# Fix permissions (assuming UID 1000:100 for primary user/group)
-log \"Setting permissions for user \${TARGET_USER}...\"
-chown -R 1000:100 \"/mnt/home/\${TARGET_USER}\"
+# ─── Install ─────────────────────────────────────────────────────────────────
+log "Installing nixosConfigurations.$HOST"
+nixos-install --flake "${FLAKE_DIR}#${HOST}" --no-root-passwd
 
-log \"Symlinks created:\"
-ls -la /mnt/etc/nixos/
+log "Fixing ownership of /home/$TARGET_USER"
+nixos-enter --root /mnt -c "chown -R ${TARGET_USER}:users /home/${TARGET_USER}"
 
-# Verify flake.nix exists
-if [ ! -f /mnt/etc/nixos/flake.nix ]; then
-    error \"flake.nix not found in the configuration\"
-fi
+log "Set a password for $TARGET_USER"
+until nixos-enter --root /mnt -c "passwd ${TARGET_USER}"; do warn "Try again."; done
 
-log \"Configuration setup complete\"
-'
-"
-
-# Show flake outputs
-log "Available flake configurations:"
-NIX_CONFIG="experimental-features = nix-command flakes" nix-shell -p nix --command "cd /mnt/etc/nixos && nix flake show 2>/dev/null || echo 'Could not show flake outputs'"
-
-echo ""
-info "The script will install using: nixosConfigurations.${HOSTNAME}"
-warn "If your flake uses a different name, press Ctrl+C now and update HOSTNAME in the script"
-echo ""
-read -p "Press Enter to continue with installation..."
-
-# Install NixOS
-log "Installing NixOS from flake..."
-echo ""
-NIX_CONFIG="experimental-features = nix-command flakes" nixos-install --flake "/mnt/etc/nixos#${HOSTNAME}"
-
-# Success message
-echo ""
-echo "╔════════════════════════════════════════════════════════════╗"
-echo "║              Installation Complete! 🎉                     ║"
-echo "╚════════════════════════════════════════════════════════════╝"
-echo ""
-info "Your NixOS configuration is symlinked from /etc/nixos"
-info "Hardware configuration is stored in your config directory"
-echo ""
-echo "Next steps:"
-echo "  1. Set root password if not already set"
-echo "  2. Reboot: type 'reboot'"
-echo "  3. Remove installation media"
-echo "  4. After boot, your config files will be at /etc/nixos"
-echo ""
-read -p "Press Enter to continue..."
+echo
+log "Installation complete."
+info "Root login is disabled; use sudo as $TARGET_USER."
+info "After rebooting:"
+info "  1. Commit ${FLAKE_SUBDIR}/${HOST_DIR}/hardware.nix in ~/${REPO_SUBDIR}"
+info "  2. Apply the user config: nh home switch"

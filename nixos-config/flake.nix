@@ -26,125 +26,107 @@
   };
 
   outputs =
-    {
-      self,
-      nixpkgs,
-      nix-darwin,
-      home-manager,
-      stylix,
-      awww,
-      ...
-    }:
+    { nixpkgs, ... }@inputs:
     let
-      # Function to create a NixOS configuration (Linux)
-      mkNixosSystem =
+      inherit (import ./lib { inherit inputs; })
+        user
+        mkNixos
+        mkDarwin
+        mkHome
+        ;
+
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+        "aarch64-darwin"
+      ];
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+
+      # Each machine is declared once; its system and home configurations
+      # are both generated from this table.
+      hosts = {
+        # Desktop: Ryzen + RX 7900 XT, niri.
+        Paimon = {
+          kind = "nixos";
+          system = "x86_64-linux";
+        };
+        # ARM Linux machine (shares the desktop session with Paimon).
+        Vetala = {
+          kind = "nixos";
+          system = "aarch64-linux";
+        };
+        # Apple Silicon Mac. (nixpkgs 26.11 dropped x86_64-darwin; an Intel
+        # Mac would need nixpkgs pinned to "nixpkgs-26.05-darwin".)
+        Noir = {
+          kind = "darwin";
+          system = "aarch64-darwin";
+        };
+      };
+
+      hostArgs = name: host: {
+        hostName = name;
+        inherit (host) system;
+        modules = [ ./hosts/${nixpkgs.lib.toLower name} ];
+      };
+
+      hostHomeArgs =
+        name: host:
+        let
+          extra = ./hosts/${nixpkgs.lib.toLower name}/home.nix;
+        in
         {
-          hostName,
-          system,
-        }:
-        nixpkgs.lib.nixosSystem {
-          modules = [
-            ./nixos/configuration.nix
-            stylix.nixosModules.stylix
-            {
-              networking.hostName = hostName;
-              nixpkgs.hostPlatform = system;
-              nixpkgs.config.allowUnfree = true;
-            }
-          ];
+          hostName = name;
+          inherit (host) system;
+          modules = nixpkgs.lib.optional (builtins.pathExists extra) extra;
         };
 
-      # Function to create a Darwin configuration (macOS)
-      mkDarwinSystem =
-        {
-          hostName,
-          system,
-        }:
-        nix-darwin.lib.darwinSystem {
-          modules = [
-            ./darwin/configuration.nix
-            stylix.darwinModules.stylix
-            {
-              networking.hostName = hostName;
-              networking.computerName = hostName;
-              system.defaults.smb.NetBIOSName = hostName;
-              nixpkgs.hostPlatform = system;
-              nixpkgs.config.allowUnfree = true;
-            }
-          ];
-        };
-
-      # Function to create a standalone home-manager configuration
-      mkHomeConfig =
-        {
-          system,
-          homeFile,
-          extraModules ? [ ],
-        }:
-        home-manager.lib.homeManagerConfiguration {
-          pkgs = import nixpkgs {
-            inherit system;
-            config.allowUnfree = true;
-          };
-
-          extraSpecialArgs = { inherit awww; };
-
-          modules = [
-            homeFile
-            stylix.homeModules.stylix
-            ./common/stylix.nix
-          ]
-          ++ extraModules;
-        };
+      ofKind = kind: nixpkgs.lib.filterAttrs (_: h: h.kind == kind) hosts;
     in
     {
-      # NixOS configurations (Linux)
-      nixosConfigurations = {
-        Paimon = mkNixosSystem {
-          hostName = "Paimon";
-          system = "x86_64-linux";
-        };
+      nixosConfigurations = builtins.mapAttrs (n: h: mkNixos (hostArgs n h)) (ofKind "nixos");
+      darwinConfigurations = builtins.mapAttrs (n: h: mkDarwin (hostArgs n h)) (ofKind "darwin");
 
-        Vetala = mkNixosSystem {
-          hostName = "Vetala";
-          system = "aarch64-linux";
-        };
-      };
+      homeConfigurations = nixpkgs.lib.mapAttrs' (
+        n: h: nixpkgs.lib.nameValuePair "${user.username}@${n}" (mkHome (hostHomeArgs n h))
+      ) hosts;
 
-      # Darwin configurations (macOS)
-      darwinConfigurations = {
-        # Apple Silicon Mac
-        Noir = mkDarwinSystem {
-          hostName = "Noir";
-          system = "aarch64-darwin";
-        };
+      # `nix fmt`
+      formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);
 
-        # NOTE: An Intel Mac placeholder used to live here. nixpkgs unstable
-        # (26.11) dropped x86_64-darwin support entirely; if an Intel Mac is
-        # ever needed again, pin nixpkgs to "nixpkgs-26.05-darwin" for it.
-      };
+      # `nix flake check`: formatting and lint. (Evaluation of every host is
+      # checked by `nix flake check` itself.)
+      checks = forAllSystems (pkgs: {
+        lint =
+          pkgs.runCommandLocal "lint"
+            {
+              nativeBuildInputs = [
+                pkgs.nixfmt-tree
+                pkgs.statix
+                pkgs.deadnix
+              ];
+            }
+            ''
+              cd ${./.}
+              treefmt --ci --tree-root . --no-cache
+              statix check .
+              deadnix --fail .
+              touch $out
+            '';
+      });
 
-      # Add packages output for nh compatibility
-      packages = {
-        aarch64-darwin.Noir = self.darwinConfigurations.Noir.system;
-        x86_64-linux.Paimon = self.nixosConfigurations.Paimon.config.system.build.toplevel;
-        aarch64-linux.Vetala = self.nixosConfigurations.Vetala.config.system.build.toplevel;
-      };
-
-      # Standalone home-manager configurations
-      homeConfigurations = {
-        "ishaan@Paimon" = mkHomeConfig {
-          system = "x86_64-linux";
-          homeFile = ./nixos/home.nix;
+      # `nix develop`: tooling for working on this repository.
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShellNoCC {
+          packages = with pkgs; [
+            nixd
+            nixfmt-tree
+            statix
+            deadnix
+            nh
+            nix-diff
+            nvd
+          ];
         };
-        "ishaan@Vetala" = mkHomeConfig {
-          system = "aarch64-linux";
-          homeFile = ./nixos/home.nix;
-        };
-        "ishaan@Noir" = mkHomeConfig {
-          system = "aarch64-darwin";
-          homeFile = ./darwin/home.nix;
-        };
-      };
+      });
     };
 }
