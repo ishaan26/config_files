@@ -1,26 +1,22 @@
-if true then
-	return {}
-end -- WARN: REMOVE THIS LINE TO ACTIVATE THIS FILE
-
 -- Customize None-ls sources
 
 ---@type LazySpec
 return {
-	"nvimtools/none-ls.nvim",
-	opts = function(_, opts)
-		-- opts variable is the default configuration table for the setup function call
-		-- local null_ls = require "null-ls"
+  "nvimtools/none-ls.nvim",
+  opts = function(_, opts)
+    -- Require inside opts so the plugin is already on the runtime path.
+    local null_ls = require "null-ls"
+    opts.sources = require("astrocore").list_insert_unique(opts.sources or {}, {
+      -- Formatters (matched with astrolsp.formatting.disabled)
+      null_ls.builtins.formatting.stylua,
+      null_ls.builtins.formatting.prettier,
+      null_ls.builtins.formatting.nixfmt,
+      null_ls.builtins.formatting.shfmt,
+      null_ls.builtins.formatting.black,
+      null_ls.builtins.formatting.isort,
 
-		-- Check supported formatters and linters
-		-- https://github.com/nvimtools/none-ls.nvim/tree/main/lua/null-ls/builtins/formatting
-		-- https://github.com/nvimtools/none-ls.nvim/tree/main/lua/null-ls/builtins/diagnostics
-
-		-- Only insert new sources, do not replace the existing ones
-		-- (If you wish to replace, use `opts.sources = {}` instead of the `list_insert_unique` function)
-		opts.sources = require("astrocore").list_insert_unique(opts.sources, {
-			-- Set a formatter
-			-- null_ls.builtins.formatting.stylua,
-			-- null_ls.builtins.formatting.prettier,
-		})
-	end,
+      -- Linters
+      null_ls.builtins.diagnostics.shellcheck,
+    })
+  end,
 }

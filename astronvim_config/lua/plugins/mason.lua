@@ -5,28 +5,30 @@ return {
   -- use mason-tool-installer for automatically installing Mason packages
   {
     "WhoIsSethDaniel/mason-tool-installer.nvim",
-    -- overrides `require("mason-tool-installer").setup(...)`
     opts = {
       -- Make sure to use the names found in `:Mason`
       ensure_installed = {
-        -- install language servers
-        "lua-language-server",
-        "rust-analyzer",
+        -- formatters and linters
+        "stylua",
         "prettier",
-        "rustywind",
-        "typescript-language-server",
+        "nixfmt",
+        "shfmt",
+        "shellcheck",
+        "statix",
+        "black",
+        "isort",
+
+        -- language servers handled outside the language packs
+        "rust-analyzer",
         "svelte-language-server",
         "tailwindcss-language-server",
-        "css-variables-language-server",
         "css-lsp",
 
-        -- install formatters
-        "stylua",
-
-        -- install debuggers
+        -- debuggers
         "debugpy",
+        "codelldb",
 
-        -- install any other package
+        -- other tooling
         "tree-sitter-cli",
       },
     },

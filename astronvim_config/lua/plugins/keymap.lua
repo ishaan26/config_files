@@ -1,3 +1,4 @@
+---@type LazySpec
 return {
   {
     "AstroNvim/astrocore",
@@ -6,76 +7,45 @@ return {
       mappings = {
         -- first key is the mode
         n = {
-          -- second key is the lefthand side of the map
-          -- mappings seen under group name "Buffer"
-          ["<Leader>bn"] = { "<cmd>tabnew<cr>", desc = "New tab" },
-          ["<Leader>bD"] = {
+          -- Buffers
+          ["<Leader>bd"] = {
             function()
-              require("astroui.status").heirline.buffer_picker(
+              require("astroui.status.heirline").buffer_picker(
                 function(bufnr) require("astrocore.buffer").close(bufnr) end
               )
             end,
-            desc = "Pick to close",
+            desc = "Close buffer from tabline",
           },
-          -- tables with the `name` key will be registered with which-key if it's installed
-          -- this is useful for naming menus
-          ["<Leader>b"] = { name = "Buffers" },
+          ["<S-l>"] = { function() require("astrocore.buffer").nav(vim.v.count1) end, desc = "Next buffer" },
+          ["<S-h>"] = { function() require("astrocore.buffer").nav(-vim.v.count1) end, desc = "Previous buffer" },
+          ["<Leader><Leader>"] = { "<C-^>", desc = "Alternate buffer" },
 
-          -- highlighting
-          ["<leader>n"] = { "<cmd>noh<cr>", desc = "No highlight" },
+          -- Quick save/quit
+          [";w"] = { "<Cmd>wa<CR>", desc = "Save all" },
+          [";q"] = { "<Cmd>q<CR>", desc = "Quit window" },
 
-          -- Quick Write and Quit
-          [";w"] = { ":wa<cr>" },
-          [";q"] = { ":q<cr>" },
-
-          -- Navigate buffers
-          ["<S-l>"] = { ":bnext<CR>" },
-          ["<S-h>"] = { ":bprevious<CR>" },
+          -- Clear search highlights (kept off <Leader>n, which is New File in AstroNvim)
+          ["<Leader>ux"] = { "<Cmd>noh<CR>", desc = "Clear search highlights" },
 
           -- Move text up and down
-          ["<A-j>"] = { "<Esc>:m .+1<CR>==gi" },
-          ["<A-k>"] = { "<Esc>:m .-2<CR>==gi" },
+          ["<A-j>"] = { ":m .+1<CR>==", desc = "Move line down" },
+          ["<A-k>"] = { ":m .-2<CR>==", desc = "Move line up" },
 
-          -- Toggle between the current and the last buffer
-          ["<leader><leader>"] = { "<c-^>" },
+          -- Insert blank lines without leaving normal mode
+          ["gO"] = { ':<C-u>call append(line(".")-1, repeat([""], v:count1))<CR>', desc = "Insert blank line above" },
 
-          -- Add Blank Lines
-          ["gO"] = { ':<C-u>call append(line(".")-1, repeat([""], v:count1))<CR>' },
-
-          -- Better movement
-          ["j"] = { "gj" },
-          ["k"] = { "gk" },
-
-          -- Theme Switcher
-          ["<leader>k"] = {
+          -- Theme switcher (live preview, persisted by Themery)
+          ["<Leader>k"] = {
             function() vim.cmd.Themery() end,
-            desc = "Switch Themes",
+            desc = "Switch themes",
           },
         },
-      },
-      t = {
-        -- setting a mapping to false will disable it
-        ["<esc>"] = false,
-      },
-    },
-  },
-  {
-    "AstroNvim/astrolsp",
-    ---@type AstroLSPOpts
-    opts = {
-      mappings = {
-        n = {
-          -- this mapping will only be set in buffers with an LSP attached
-          K = {
-            function() vim.lsp.buf.hover() end,
-            desc = "Hover symbol details",
-          },
-          -- condition for only server with declaration capabilities
-          gD = {
-            function() vim.lsp.buf.declaration() end,
-            desc = "Declaration of current symbol",
-            cond = "textDocument/declaration",
-          },
+        x = {
+          ["<A-j>"] = { ":m '>+1<CR>gv=gv", desc = "Move selection down" },
+          ["<A-k>"] = { ":m '<-2<CR>gv=gv", desc = "Move selection up" },
+        },
+        t = {
+          ["<Esc>"] = { "<C-\\><C-n>", desc = "Exit terminal mode" },
         },
       },
     },

@@ -1,68 +1,54 @@
+local rust_lsp = function(client) return client.name == "rust_analyzer" end
+
+---@type LazySpec
 return {
-	{
-		"AstroNvim/astrolsp",
-		---@type AstroLSPOpts
-		opts = {
-			mappings = {
-				n = {
-					-- Code Actions
-					["<leader>ra"] = {
-						function()
-							vim.cmd.RustLsp("codeAction") -- supports rust-analyzer's grouping
-							-- or vim.lsp.buf.codeAction() if you don't want grouping.
-						end,
-						desc = "Code Actions",
-					},
-
-					-- Get all runnables
-					["<leader>rr"] = {
-						function()
-							vim.cmd.RustLsp("runnables") -- supports rust-analyzer's grouping
-						end,
-						desc = "List out all the runnables",
-					},
-
-					-- Get all testables
-					["<leader>rt"] = {
-						function()
-							vim.cmd.RustLsp("testables") -- supports rust-analyzer's grouping
-						end,
-						desc = "List out all the testables",
-					},
-
-					-- Get all debuggables
-					["<leader>rd"] = {
-						function()
-							vim.cmd.RustLsp("debuggables") -- supports rust-analyzer's grouping
-						end,
-						desc = "List out the debuggables",
-					},
-
-					-- Explain Error
-					ge = {
-						function()
-							vim.cmd.RustLsp("explainError")
-						end,
-						desc = "Explain the error",
-					},
-
-					-- Open Cargo.toml
-					["<leader>rc"] = {
-						function()
-							vim.cmd.RustLsp("openCargo")
-						end,
-						desc = "Open Cargo.toml",
-					},
-
-					["<leader>ro"] = {
-						function()
-							-- Open Cargo.toml
-							vim.cmd.RustLsp("openDocs")
-						end,
-						desc = "Open docs.rs",
-					},
-				},
-			},
-		},
-	},
+  {
+    "AstroNvim/astrolsp",
+    ---@type AstroLSPOpts
+    opts = {
+      mappings = {
+        n = {
+          -- Code actions (rust-analyzer grouped)
+          ["<Leader>ra"] = {
+            function() vim.cmd.RustLsp "codeAction" end,
+            desc = "Rust code actions",
+            cond = rust_lsp,
+          },
+          -- Run / test / debug targets
+          ["<Leader>rr"] = {
+            function() vim.cmd.RustLsp "runnables" end,
+            desc = "Rust runnables",
+            cond = rust_lsp,
+          },
+          ["<Leader>rt"] = {
+            function() vim.cmd.RustLsp "testables" end,
+            desc = "Rust testables",
+            cond = rust_lsp,
+          },
+          ["<Leader>rd"] = {
+            function() vim.cmd.RustLsp "debuggables" end,
+            desc = "Rust debuggables",
+            cond = rust_lsp,
+          },
+          -- Explain the diagnostic under the cursor
+          ["<Leader>re"] = {
+            function() vim.cmd.RustLsp "explainError" end,
+            desc = "Rust explain error",
+            cond = rust_lsp,
+          },
+          -- Cargo / docs
+          ["<Leader>rc"] = {
+            function() vim.cmd.RustLsp "openCargo" end,
+            desc = "Rust open Cargo.toml",
+            cond = rust_lsp,
+          },
+          ["<Leader>ro"] = {
+            function() vim.cmd.RustLsp "openDocs" end,
+            desc = "Rust open docs.rs",
+            cond = rust_lsp,
+          },
+        },
+      },
+    },
+  },
 }

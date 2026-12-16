@@ -1,84 +1,71 @@
--- You can also add or configure plugins by creating files in this `plugins/` folder
--- PLEASE REMOVE THE EXAMPLES YOU HAVE NO INTEREST IN BEFORE ENABLING THIS FILE
--- Here are some examples:
-
 ---@type LazySpec
 return {
+  -- Dashboard: custom header, AstroNvim shortcut keys are kept through deep merge.
+  {
+    "folke/snacks.nvim",
+    opts = {
+      dashboard = {
+        preset = {
+          header = table.concat({
+            "███    ██ ██    ██ ██ ███    ███",
+            "████   ██ ██    ██ ██ ████  ████",
+            "██ ██  ██ ██    ██ ██ ██ ████ ██",
+            "██  ██ ██  ██  ██  ██ ██  ██  ██",
+            "██   ████   ████   ██ ██      ██",
+          }, "\n"),
+        },
+      },
+      notifier = { timeout = 3000 },
+    },
+  },
 
-	-- == Examples of Adding Plugins ==
+  -- Completion menu polish
+  {
+    "saghen/blink.cmp",
+    opts = {
+      completion = {
+        menu = { border = "rounded" },
+        documentation = { window = { border = "rounded" } },
+      },
+      signature = { window = { border = "rounded" } },
+    },
+  },
 
-	"andweeb/presence.nvim",
-	{
-		"ray-x/lsp_signature.nvim",
-		event = "BufRead",
-		config = function()
-			require("lsp_signature").setup()
-		end,
-	},
+  -- File explorer
+  {
+    "nvim-neo-tree/neo-tree.nvim",
+    opts = {
+      window = { width = 32 },
+      filesystem = {
+        follow_current_file = { enabled = true },
+      },
+    },
+  },
 
-	-- == Examples of Overriding Plugins ==
+  -- Diagnostics / quickfix list UI
+  {
+    "folke/trouble.nvim",
+    cmd = "Trouble",
+    opts = { focus = false },
+    keys = {
+      { "<Leader>xx", "<Cmd>Trouble diagnostics toggle<CR>", desc = "Diagnostics (Trouble)" },
+      { "<Leader>xX", "<Cmd>Trouble diagnostics toggle filter.buf=0<CR>", desc = "Buffer diagnostics (Trouble)" },
+      { "<Leader>xL", "<Cmd>Trouble loclist toggle<CR>", desc = "Location list (Trouble)" },
+      { "<Leader>xQ", "<Cmd>Trouble qflist toggle<CR>", desc = "Quickfix list (Trouble)" },
+    },
+  },
 
-	-- customize dashboard options
-	{
-		"folke/snacks.nvim",
-		opts = {
-			dashboard = {
-				preset = {
-					header = table.concat({
-						"███    ██ ██    ██ ██ ███    ███",
-						"████   ██ ██    ██ ██ ████  ████",
-						"██ ██  ██ ██    ██ ██ ██ ████ ██",
-						"██  ██ ██  ██  ██  ██ ██  ██  ██",
-						"██   ████   ████   ██ ██      ██",
-					}, "\n"),
-				},
-			},
-		},
-	},
-
-	-- You can disable default plugins as follows:
-	{ "max397574/better-escape.nvim", enabled = true },
-
-	-- You can also easily customize additional setup of plugins that is outside of the plugin's setup call
-	{
-		"L3MON4D3/LuaSnip",
-		config = function(plugin, opts)
-			-- add more custom luasnip configuration such as filetype extend or custom snippets
-			local luasnip = require("luasnip")
-			luasnip.filetype_extend("javascript", { "javascriptreact" })
-
-			-- include the default astronvim config that calls the setup call
-			require("astronvim.plugins.configs.luasnip")(plugin, opts)
-		end,
-	},
-
-	{
-		"windwp/nvim-autopairs",
-		config = function(plugin, opts)
-			require("astronvim.plugins.configs.nvim-autopairs")(plugin, opts) -- include the default astronvim config that calls the setup call
-			-- add more custom autopairs configuration such as custom rules
-			local npairs = require("nvim-autopairs")
-			local Rule = require("nvim-autopairs.rule")
-			local cond = require("nvim-autopairs.conds")
-			npairs.add_rules(
-				{
-					Rule("$", "$", { "tex", "latex" })
-						-- don't add a pair if the next character is %
-						:with_pair(cond.not_after_regex("%%"))
-						-- don't add a pair if  the previous character is xxx
-						:with_pair(
-							cond.not_before_regex("xxx", 3)
-						)
-						-- don't move right when repeat character
-						:with_move(cond.none())
-						-- don't delete if the next character is xx
-						:with_del(cond.not_after_regex("xx"))
-						-- disable adding a newline when you press <cr>
-						:with_cr(cond.none()),
-				},
-				-- disable for .vim files, but it work for another filetypes
-				Rule("a", "a", "-vim")
-			)
-		end,
-	},
+  -- In-buffer Markdown rendering.
+  -- Loaded at startup (not on FileType): lazy-loading a FileType plugin makes
+  -- lazy.nvim re-fire FileType, which replays b:undo_ftplugin and trips the
+  -- stock Markdown ftplugin's `sil! exe "nunmap ..."` commands.
+  {
+    "MeanderingProgrammer/render-markdown.nvim",
+    lazy = false,
+    dependencies = {
+      "nvim-treesitter/nvim-treesitter",
+      "nvim-mini/mini.icons",
+    },
+    opts = {},
+  },
 }
