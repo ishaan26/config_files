@@ -20,17 +20,10 @@
 let
   starship = "${config.programs.starship.package}/bin/starship";
 
-  # Rounded bubble: background colour, foreground colour, contents.
-  pill =
-    bg: fg: text:
-    "[](fg:${bg})[${text}](bg:${bg} fg:${fg})[](fg:${bg})";
-  surface = "base01";
-
-  # Toolchain modules share one look: brand-coloured icon and version.
+  # Toolchain modules share one look: brand-coloured icon, muted version.
   lang = symbol: color: {
     inherit symbol;
-    style = "bold ${color}";
-    format = "[$symbol($version)]($style) ";
+    format = "[$symbol](bold ${color})[$version](base04) ";
   };
 in
 {
@@ -45,7 +38,7 @@ in
       command_timeout = 500;
 
       format = lib.concatStrings [
-        "[╭─](base03)"
+        "[╭─](base03) "
         "$os"
         "$username"
         "$hostname"
@@ -93,11 +86,12 @@ in
 
       os = {
         disabled = false;
-        format = "${pill "blue" "base00" "$symbol"} ";
+        style = "bold blue";
+        format = "[$symbol]($style) ";
         symbols = {
-          NixOS = " ";
-          Macos = " ";
-          Linux = " ";
+          NixOS = "󱄅";
+          Macos = "󰀵";
+          Linux = "󰌽";
         };
       };
 
@@ -105,7 +99,7 @@ in
       username = {
         style_user = "bold yellow";
         style_root = "bold red";
-        format = "[$user]($style)[@](base03)";
+        format = "[$user]($style)[@](base03) ";
       };
 
       hostname = {
@@ -123,19 +117,15 @@ in
         fish_style_pwd_dir_length = 1;
         read_only = " 󰌾";
         # Setting repo_root_style is what makes starship use repo_root_format.
-        # Variable styles replace the group style, so they carry the bubble
-        # background too.
-        before_repo_root_style = "bg:${surface} fg:base04";
-        repo_root_style = "bg:${surface} fg:blue bold";
-        format = "${pill surface "base05" " $path$read_only "} ";
+        # Dim the parents, highlight the repo root, keep the rest neutral.
+        before_repo_root_style = "fg:base04";
+        repo_root_style = "fg:blue bold";
+        format = "[$path](base05)[$read_only](base04) ";
         # Inside a repository: highlight the repo root.
         repo_root_format = lib.concatStrings [
-          "[](fg:${surface})"
-          "[ ](bg:${surface})"
           "[$before_root_path]($before_repo_root_style)"
           "[$repo_root]($repo_root_style)"
-          "[$path$read_only ](bg:${surface} fg:base05)"
-          "[](fg:${surface}) "
+          "[$path](base05)[$read_only](base04) "
         ];
       };
 
@@ -145,17 +135,17 @@ in
       vcs.git_modules = "$git_branch$git_commit$git_state$git_status$git_metrics";
 
       git_branch = {
-        symbol = " ";
+        symbol = "󰘬 ";
         truncation_length = 32;
         truncation_symbol = "…";
-        format = "${pill surface "purple" "$symbol$branch"} ";
+        format = "[$symbol](bold purple)[$branch](base05) ";
       };
 
       # Detached HEAD: show the commit and any tag.
       git_commit = {
         only_detached = true;
         tag_disabled = false;
-        tag_symbol = "  ";
+        tag_symbol = " 󰓼 ";
         style = "bold green";
         format = "[󰜘 $hash$tag]($style) ";
       };
@@ -173,12 +163,12 @@ in
         behind = "[⇣$count](bold red) ";
         diverged = "[⇡$ahead_count⇣$behind_count](bold orange) ";
         up_to_date = "";
-        untracked = "[ $count](bold blue) ";
+        untracked = "[󰘥 $count](bold blue) ";
         stashed = "[󰏗 $count](bold cyan) ";
-        modified = "[ $count](bold yellow) ";
-        staged = "[ $count](bold green) ";
+        modified = "[󰏫 $count](bold yellow) ";
+        staged = "[󰄲 $count](bold green) ";
         renamed = "[󰁕 $count](bold purple) ";
-        deleted = "[ $count](bold red) ";
+        deleted = "[󰆴 $count](bold red) ";
         typechanged = "";
       };
 
@@ -193,28 +183,27 @@ in
 
       # ── What ──────────────────────────────────────────────────────────────
 
-      python = (lang " " "#FFD43B") // {
-        format = "[$symbol$pyenv_prefix($version)( \\($virtualenv\\))]($style) ";
+      python = (lang "󰌠 " "#FFD43B") // {
+        format = "[$symbol](bold #FFD43B)[$pyenv_prefix$version( \\($virtualenv\\))](base04) ";
       };
-      nodejs = lang " " "#5FA04E";
-      bun = lang " " "#FBF0DF";
+      nodejs = lang "󰎙 " "#5FA04E";
+      bun = lang " " "#FBF0DF";
       rust = lang "󱘗 " "#CE412B";
-      golang = lang " " "#00ADD8";
-      java = lang " " "#F89820";
-      swift = lang " " "#F05138";
-      lua = lang " " "#51A0CF";
-      zig = lang " " "#F7A41D";
-      php = lang " " "#777BB4";
+      golang = lang "󰟓 " "#00ADD8";
+      java = lang "󰬷 " "#F89820";
+      swift = lang "󰛥 " "#F05138";
+      lua = lang "󰢱 " "#51A0CF";
+      zig = lang " " "#F7A41D";
+      php = lang "󰌟 " "#777BB4";
 
       nix_shell = {
-        symbol = " ";
+        symbol = "󱄅 ";
         # Also detect `nix shell`, which sets no environment variable.
         heuristic = true;
-        style = "bold #7EBAE4";
         impure_msg = "";
         pure_msg = "pure ";
         unknown_msg = "";
-        format = "[$symbol$state( $name)]($style) ";
+        format = "[$symbol](bold #7EBAE4)[$state( $name)](base04) ";
       };
 
       # Icon only once the .envrc is allowed; says why when it is not.
@@ -229,9 +218,8 @@ in
       };
 
       docker_context = {
-        symbol = " ";
-        style = "bold blue";
-        format = "[$symbol$context]($style) ";
+        symbol = "󰡨 ";
+        format = "[$symbol](bold blue)[$context](base04) ";
       };
 
       package = {
@@ -253,7 +241,7 @@ in
       # Cached sudo credentials: the next sudo will not ask for a password.
       sudo = {
         disabled = false;
-        symbol = " ";
+        symbol = "󰕥 ";
         style = "bold red";
         format = "[$symbol]($style)";
       };
@@ -264,7 +252,7 @@ in
         map_symbol = true;
         symbol = "✘ ";
         not_found_symbol = "󰍉 ";
-        not_executable_symbol = " ";
+        not_executable_symbol = "󰜺 ";
         sigint_symbol = "󰟾 ";
         signal_symbol = "󱐋 ";
         style = "bold red";
@@ -296,7 +284,7 @@ in
         disabled = false;
         time_format = "%R";
         style = "base04";
-        format = "[󰥔 $time]($style)";
+        format = "[󰥔](bold blue)[ $time]($style)";
       };
 
       character = {

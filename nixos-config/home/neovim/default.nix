@@ -8,6 +8,45 @@
 let
   inherit (config.lib.stylix) colors;
 
+  # Lazy.nvim bootstrap for AstroNvim v7. Kept declarative so activation needs
+  # no network clone of the AstroNvim template.
+  initLua = pkgs.writeText "nvim-init.lua" ''
+    local lazypath = vim.env.LAZY or vim.fn.stdpath "data" .. "/lazy/lazy.nvim"
+
+    if not (vim.env.LAZY or vim.uv.fs_stat(lazypath)) then
+      local result = vim.fn.system({
+        "git",
+        "clone",
+        "--filter=blob:none",
+        "https://github.com/folke/lazy.nvim.git",
+        "--branch=stable",
+        lazypath,
+      })
+      if vim.v.shell_error ~= 0 then
+        vim.api.nvim_echo({
+          { ("Error cloning lazy.nvim:\n%s\n"):format(result), "ErrorMsg" },
+          { "Press any key to exit...", "MoreMsg" },
+        }, true, {})
+        vim.fn.getchar()
+        vim.cmd.quit()
+      end
+    end
+
+    vim.opt.rtp:prepend(lazypath)
+
+    if not pcall(require, "lazy") then
+      vim.api.nvim_echo({
+        { ("Unable to load lazy from: %s\n"):format(lazypath), "ErrorMsg" },
+        { "Press any key to exit...", "MoreMsg" },
+      }, true, {})
+      vim.fn.getchar()
+      vim.cmd.quit()
+    end
+
+    require "lazy_setup"
+    require "polish"
+  '';
+
   # Generate a proper Neovim colorscheme using Stylix base16 colors
   stylixColorscheme = pkgs.writeText "stylix.lua" ''
     -- Stylix colorscheme for Neovim
@@ -238,37 +277,37 @@ in
     withPython3 = true;
     # Silence the stateVersion < 26.05 deprecation warning
     withRuby = false;
+    # Tools used by AstroNvim/Snacks (search, file picker, git UI) regardless of
+    # the ambient PATH.
+    extraPackages = with pkgs; [
+      fd
+      lazygit
+      ripgrep
+    ];
   };
 
-  # HM now generates its own init.lua and tries to link it to ~/.config/nvim/init.lua.
-  # This would clobber AstroNvim's init.lua, so we tell HM not to manage that file.
-  # AstroNvim owns ~/.config/nvim entirely; we only manage lua/ and colors/ via activation.
+  # HM generates its own init.lua and wants to link it to ~/.config/nvim/init.lua.
+  # AstroNvim owns ~/.config/nvim, so disable HM's generated file and manage
+  # init.lua, lua/ and colors/ ourselves via activation below.
   xdg.configFile."nvim/init.lua".enable = lib.mkForce false;
 
   # Setup AstroNvim
-  # 1. Clone AstroNvim template if not present
-  # 2. Link our user config
-  # 3. Copy stylix colorscheme
+  # 1. Link our checked-in init.lua and config tree (no network clone needed)
+  # 2. Generate the Stylix colorscheme from the current palette
   home.activation.installAstroNvim = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    if [ ! -d "$HOME/.config/nvim" ]; then
-      echo "Installing AstroNvim template into $HOME/.config/nvim"
-      ${pkgs.git}/bin/git clone --depth 1 https://github.com/AstroNvim/template "$HOME/.config/nvim"
-      rm -rf "$HOME/.config/nvim/.git"
+    mkdir -p "$HOME/.config/nvim/colors"
+
+    # Replace any legacy template init.lua or directory copy of lua/
+    if [ -e "$HOME/.config/nvim/lua" ] && [ ! -L "$HOME/.config/nvim/lua" ]; then
+      echo "Replacing $HOME/.config/nvim/lua with custom config"
+      rm -rf "$HOME/.config/nvim/lua"
     fi
 
-    # Check if the link exists or if it is a directory
-    if [ -e "$HOME/.config/nvim/lua" ]; then
-       if [ ! -L "$HOME/.config/nvim/lua" ]; then
-          echo "Warning: Replacing $HOME/.config/nvim/lua with custom config"
-          rm -rf "$HOME/.config/nvim/lua"
-       fi
-    fi
-
-    # Re-link every time to ensure it points to the correct store path
-    ln -sfn ${../../../astronvim_config/lua} $HOME/.config/nvim/lua
+    # Re-link every time to ensure links point at the current store path
+    ${pkgs.coreutils}/bin/ln -sfn ${initLua} "$HOME/.config/nvim/init.lua"
+    ${pkgs.coreutils}/bin/ln -sfn ${../../../astronvim_config/lua} "$HOME/.config/nvim/lua"
 
     # Create colors directory and copy stylix colorscheme (force overwrite)
-    mkdir -p "$HOME/.config/nvim/colors"
     ${pkgs.coreutils}/bin/install -m 644 ${stylixColorscheme} "$HOME/.config/nvim/colors/stylix.lua"
   '';
 }
