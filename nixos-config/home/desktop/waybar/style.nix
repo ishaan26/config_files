@@ -1,8 +1,8 @@
 # Waybar stylesheet (GTK3 CSS).
 #
-# `colors` is the stylix base16 palette (hex without '#'); `barRadius` must
-# match the niri layer-rule so the compositor blur has the same shape as the
-# painted bar.
+# `colors` is the stylix base16 palette (hex without '#') and `font` the
+# stylix monospace family. `barRadius` must match the niri layer-rule so the
+# compositor blur has the same shape as the painted bar.
 #
 # Structure
 #   window#waybar          fully transparent layer surface
@@ -14,7 +14,11 @@
 #
 # State classes only change `color`/animation: custom modules get state
 # classes on the label, and backgrounds there would stack with the island.
-{ colors, barRadius }:
+{
+  colors,
+  barRadius,
+  font,
+}:
 let
   r = toString barRadius;
   islandRadius = toString (barRadius - 5);
@@ -45,7 +49,7 @@ in
   @define-color hairline alpha(@base05, 0.08);
 
   * {
-    font-family: "ZedMono Nerd Font", "JetBrainsMono Nerd Font", monospace;
+    font-family: "${font}", "JetBrainsMono Nerd Font", monospace;
     font-size: 14px;
     font-weight: 500;
     min-height: 0;

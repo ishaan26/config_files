@@ -144,7 +144,10 @@ in
 
   programs.waybar = {
     enable = true;
-    style = import ./style.nix { inherit colors barRadius; };
+    style = import ./style.nix {
+      inherit colors barRadius;
+      font = config.stylix.fonts.monospace.name;
+    };
 
     systemd.enable = true;
     systemd.targets = [ "graphical-session.target" ];
