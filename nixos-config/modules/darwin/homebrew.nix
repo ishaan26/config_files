@@ -19,7 +19,6 @@
       "Dropover" = 1355679052;
       "WhatsApp Messenger" = 310633997;
       "Xcode" = 497799835;
-      "Bitwarden" = 1352778147;
     };
 
     casks = [
@@ -41,6 +40,9 @@
       "spacedrive"
       "keka"
       "openlogi"
+      "mole-app"
+      "bitwarden"
+      "wezterm"
 
       # Developer tools
       "github"
@@ -48,9 +50,13 @@
       "antigravity"
       "visual-studio-code"
       "zed"
+      # Migrated from homebrew/core formula to cask upstream.
+      "codex"
     ];
 
     brews = [
+      # Required by `masApps` in the generated Brewfile.
+      "mas"
       "imageoptim-cli"
       # Neovim comes from home-manager (programs.neovim), with its providers.
       "llama.cpp"
